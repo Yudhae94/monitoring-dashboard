@@ -1,0 +1,787 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Grafana-like Monitoring</title>
+    <style>
+      :root {
+        --bg: #0b1220;
+        --panel: #0f1b33;
+        --panel2: #0c1730;
+        --text: #e8eefc;
+        --muted: #9fb0d0;
+        --accent: #4cc9f0;
+        --good: #2dd4bf;
+        --warn: #fbbf24;
+        --bad: #fb7185;
+        --border: rgba(255, 255, 255, 0.08);
+      }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+        background: var(--bg);
+        color: var(--text);
+      }
+      .app {
+        display: grid;
+        grid-template-columns: 260px 1fr;
+        min-height: 100vh;
+      }
+      .sidebar {
+        padding: 18px;
+        border-right: 1px solid var(--border);
+        background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+      }
+      .brand {
+        font-weight: 800;
+        letter-spacing: 0.2px;
+        margin-bottom: 18px;
+      }
+      .nav button {
+        width: 100%;
+        text-align: left;
+        background: transparent;
+        border: 1px solid transparent;
+        color: var(--muted);
+        padding: 10px 12px;
+        border-radius: 10px;
+        cursor: pointer;
+        margin-bottom: 8px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+      }
+      .nav button.active {
+        border-color: rgba(76, 201, 240, 0.35);
+        background: rgba(76, 201, 240, 0.12);
+        color: var(--text);
+      }
+      .pill {
+        font-size: 12px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        color: var(--muted);
+      }
+
+      .content {
+        padding: 18px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1.2fr 0.8fr;
+        gap: 14px;
+      }
+      @media (max-width: 980px) {
+        .app { grid-template-columns: 1fr; }
+        .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+        .grid { grid-template-columns: 1fr; }
+      }
+      .panel {
+        background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 14px;
+      }
+      .panel h2 {
+        margin: 0 0 12px 0;
+        font-size: 14px;
+        color: var(--muted);
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.6px;
+      }
+      .row {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .stat {
+        flex: 1;
+        min-width: 180px;
+        background: rgba(255,255,255,0.03);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 12px;
+      }
+      .stat .k {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .stat .v {
+        font-size: 20px;
+        font-weight: 800;
+        margin-top: 6px;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th, td {
+        padding: 10px 8px;
+        border-bottom: 1px solid var(--border);
+        font-size: 13px;
+      }
+      th {
+        color: var(--muted);
+        text-align: left;
+        font-weight: 700;
+      }
+      .tag {
+        font-size: 12px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        display: inline-block;
+        color: var(--muted);
+        background: rgba(255,255,255,0.02);
+      }
+      .tag.good { border-color: rgba(45, 212, 191, 0.45); color: #7fffe9; background: rgba(45,212,191,0.12); }
+      .tag.warn { border-color: rgba(251, 191, 36, 0.45); color: #ffe2a6; background: rgba(251,191,36,0.12); }
+      .tag.bad { border-color: rgba(251, 113, 133, 0.45); color: #ffc2cf; background: rgba(251,113,133,0.12); }
+
+      .hidden { display: none; }
+
+      .btn {
+        background: rgba(76, 201, 240, 0.18);
+        border: 1px solid rgba(76, 201, 240, 0.35);
+        color: var(--text);
+        padding: 10px 12px;
+        border-radius: 12px;
+        cursor: pointer;
+        font-weight: 700;
+      }
+      .btn.secondary {
+        background: rgba(255,255,255,0.03);
+        border-color: var(--border);
+        color: var(--muted);
+      }
+      .inputs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 10px;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      label { color: var(--muted); font-size: 12px; font-weight: 700; }
+      input {
+        background: rgba(255,255,255,0.03);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 10px;
+        color: var(--text);
+        outline: none;
+      }
+      .event {
+        padding: 10px 10px;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        background: rgba(255,255,255,0.02);
+        margin-bottom: 10px;
+      }
+      .event .top {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        align-items: center;
+      }
+      .event .issue { font-weight: 800; margin-top: 6px; }
+      .event .details { color: var(--muted); font-size: 13px; margin-top: 4px; }
+
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="brand">Grafana-like</div>
+        <div class="nav">
+          <button class="active" data-page="dashboard">
+            Dashboard <span class="pill" id="pill-device-count">—</span>
+          </button>
+          <button data-page="devices">
+            Devices <span class="pill" id="pill-devices">—</span>
+          </button>
+          <button data-page="troubleshoot">
+            Troubleshoot <span class="pill" id="pill-events">—</span>
+          </button>
+          <button data-page="interface">
+            Interface (WiFi) <span class="pill" id="pill-wifi">—</span>
+          </button>
+        </div>
+        <div style="margin-top: 18px; color: var(--muted); font-size: 12px; line-height: 1.4;">
+          Source RX/TX: interface PC server (realtime).
+          <div class="mono" style="margin-top:8px;">Backend: <span id="backend-url">http://localhost:8000</span></div>
+        </div>
+      </aside>
+
+      <main class="content">
+        <section id="page-dashboard">
+          <div class="grid">
+            <div class="panel">
+              <h2>Realtime RX/TX (Uplink)</h2>
+              <canvas id="chart" height="180"></canvas>
+            </div>
+
+            <div class="panel">
+              <h2>Status</h2>
+              <div class="row">
+                <div class="stat">
+                  <div class="k">Interface</div>
+                  <div class="v mono" id="stat-iface">—</div>
+                </div>
+                <div class="stat">
+                  <div class="k">RX (last)</div>
+                  <div class="v mono" id="stat-rx">—</div>
+                </div>
+                <div class="stat">
+                  <div class="k">TX (last)</div>
+                  <div class="v mono" id="stat-tx">—</div>
+                </div>
+              </div>
+              <div style="margin-top: 12px; color: var(--muted); font-size: 13px; line-height: 1.5;">
+                Tip: gunakan menu <b>Troubleshoot</b> untuk memeriksa koneksi internet & host di daftar IP.
+              </div>
+            </div>
+          </div>
+
+          <div style="height: 14px"></div>
+
+          <div class="panel">
+            <h2>Latest Events</h2>
+            <div id="events-list"></div>
+          </div>
+        </section>
+
+        <section id="page-devices" class="hidden">
+          <div class="panel">
+            <h2>Devices</h2>
+
+            <div class="inputs" style="grid-template-columns: 1fr 1fr 1fr;">
+              <div class="field">
+                <label>Nama</label>
+                <input id="device-name" placeholder="mis: Gateway Kedung" />
+              </div>
+              <div class="field">
+                <label>Site</label>
+                <input id="device-site" placeholder="mis: kertasari" />
+              </div>
+
+              <div class="field">
+                <label>IP</label>
+                <input id="device-ip" placeholder="mis: 10.2.72.1" />
+              </div>
+              <div class="field">
+                <label>Role</label>
+                <input id="device-role" placeholder="mis: gateway" />
+              </div>
+              <div class="field">
+                <label>MAC</label>
+                <input id="device-mac" placeholder="opsional" />
+              </div>
+              <div class="field">
+                <label>Vendor</label>
+                <input id="device-vendor" placeholder="opsional" />
+              </div>
+            </div>
+
+            <div style="margin-top: 12px; display:flex; gap: 10px; align-items:center;">
+              <button class="btn" id="btn-add-device">Add</button>
+              <button class="btn secondary" id="btn-refresh-devices">Refresh</button>
+              <div id="device-action-status" style="color: var(--muted); font-size: 13px;" class="mono"></div>
+            </div>
+
+            <div style="height: 14px"></div>
+
+            <table>
+              <thead>
+                <tr>
+                  <th>Site</th>
+                  <th>Nama</th>
+                  <th>Role</th>
+                  <th>IP</th>
+                  <th>MAC</th>
+                  <th>Vendor</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="devices-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+
+        <section id="page-interface" class="hidden">
+          <div class="grid">
+            <div class="panel">
+              <h2>Realtime RX/TX (WiFi)</h2>
+              <canvas id="chart-wifi" height="180"></canvas>
+            </div>
+            <div class="panel">
+              <h2>Status (WiFi)</h2>
+              <div class="row">
+                <div class="stat">
+                  <div class="k">Interface</div>
+                  <div class="v mono" id="stat-iface-wifi">—</div>
+                </div>
+                <div class="stat">
+                  <div class="k">RX (last)</div>
+                  <div class="v mono" id="stat-rx-wifi">—</div>
+                </div>
+                <div class="stat">
+                  <div class="k">TX (last)</div>
+                  <div class="v mono" id="stat-tx-wifi">—</div>
+                </div>
+              </div>
+              <div style="margin-top: 12px; color: var(--muted); font-size: 13px; line-height: 1.5;">
+                Catatan: interface WiFi dipilih otomatis oleh backend (heuristik nama).
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="page-troubleshoot" class="hidden">
+          <div class="panel">
+            <h2>Troubleshoot Otomatis</h2>
+
+            <div style="color: var(--muted); font-size: 13px; line-height: 1.5;">
+              Tombol <b>Run now</b> akan menjalankan ping ke internet (default 8.8.8.8) dan ping ke daftar IP perangkat.
+              Hasilnya disimpan ke database dan ditampilkan di event.
+            </div>
+
+            <div class="inputs">
+              <div class="field">
+                <label>Internet Host</label>
+                <input id="internet-host" value="8.8.8.8" />
+              </div>
+              <div class="field">
+                <label>Timeout (detik)</label>
+                <input id="timeout-sec" value="2" />
+              </div>
+            </div>
+
+            <div style="margin-top: 12px; display:flex; gap: 10px;">
+              <button class="btn" id="btn-run">Run now</button>
+              <button class="btn secondary" id="btn-refresh">Refresh events</button>
+            </div>
+          </div>
+
+          <div style="height: 14px"></div>
+
+          <div class="panel">
+            <h2>Event log</h2>
+            <div id="events-troubleshoot"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script>
+      const BACKEND = (window.location.search.match(/backend=([^&]+)/)?.[1]) || 'http://localhost:8000';
+      document.getElementById('backend-url').textContent = BACKEND;
+
+      const state = {
+        series: [],
+        maxPoints: 60,
+        lastRx: null,
+        lastTx: null,
+        iface: null,
+      };
+
+      const wifiState = {
+        series: [],
+        maxPoints: 60,
+        iface: null,
+      };
+
+
+
+
+      function formatBytes(b){
+        if (b === null || b === undefined) return '—';
+        return Number(b).toLocaleString('id-ID');
+      }
+
+      function setTagByLevel(level){
+        if (level === 'critical') return 'bad';
+        if (level === 'warning' || level === 'warn') return 'warn';
+        if (level === 'info') return 'good';
+        return '';
+      }
+
+      const canvas = document.getElementById('chart');
+      const ctx = canvas.getContext('2d');
+
+      const chart = new Chart(ctx, {
+
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [
+            {
+              label: 'RX bytes/s (approx)',
+              data: [],
+              borderColor: 'rgba(76,201,240,0.95)',
+              backgroundColor: 'rgba(76,201,240,0.18)',
+              tension: 0.25,
+              borderWidth: 2,
+              pointRadius: 0,
+            },
+            {
+              label: 'TX bytes/s (approx)',
+              data: [],
+              borderColor: 'rgba(45,212,191,0.95)',
+              backgroundColor: 'rgba(45,212,191,0.18)',
+              tension: 0.25,
+              borderWidth: 2,
+              pointRadius: 0,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          animation: false,
+          plugins: {
+            legend: { labels: { color: '#9fb0d0' } }
+          },
+          scales: {
+            x: { ticks: { color: '#9fb0d0' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+            y: { ticks: { color: '#9fb0d0' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+          }
+        }
+      });
+
+      function pushPoint(ts, rx, tx){
+        state.series.push({ts, rx, tx});
+        if (state.series.length > state.maxPoints) state.series.shift();
+
+        chart.data.labels = state.series.map(p => p.ts);
+        // We store absolute counters from backend, but chart label says approx.
+        chart.data.datasets[0].data = state.series.map(p => p.rx);
+        chart.data.datasets[1].data = state.series.map(p => p.tx);
+        chart.update('none');
+      }
+
+      const canvasWifi = document.getElementById('chart-wifi');
+      const ctxWifi = canvasWifi.getContext('2d');
+
+      const chartWifi = new Chart(ctxWifi, {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [
+            {
+              label: 'RX bytes/s (approx)',
+              data: [],
+              borderColor: 'rgba(76,201,240,0.95)',
+              backgroundColor: 'rgba(76,201,240,0.18)',
+              tension: 0.25,
+              borderWidth: 2,
+              pointRadius: 0,
+            },
+            {
+              label: 'TX bytes/s (approx)',
+              data: [],
+              borderColor: 'rgba(45,212,191,0.95)',
+              backgroundColor: 'rgba(45,212,191,0.18)',
+              tension: 0.25,
+              borderWidth: 2,
+              pointRadius: 0,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          animation: false,
+          plugins: {
+            legend: { labels: { color: '#9fb0d0' } }
+          },
+          scales: {
+            x: { ticks: { color: '#9fb0d0' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+            y: { ticks: { color: '#9fb0d0' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+          }
+        }
+      });
+
+      function pushPointWifi(ts, rx, tx){
+
+        wifiState.series.push({ts, rx, tx});
+        if (wifiState.series.length > wifiState.maxPoints) wifiState.series.shift();
+
+        chartWifi.data.labels = wifiState.series.map(p => p.ts);
+        chartWifi.data.datasets[0].data = wifiState.series.map(p => p.rx);
+        chartWifi.data.datasets[1].data = wifiState.series.map(p => p.tx);
+        chartWifi.update('none');
+      }
+
+
+      async function fetchJSON(path){
+        const r = await fetch(BACKEND + path);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return await r.json();
+      }
+
+      let currentEditId = null;
+
+      function clearDeviceForm(){
+        document.getElementById('device-name').value = '';
+        document.getElementById('device-site').value = '';
+        document.getElementById('device-ip').value = '';
+        document.getElementById('device-role').value = '';
+        document.getElementById('device-mac').value = '';
+        document.getElementById('device-vendor').value = '';
+      }
+
+
+      function setDeviceFormToDevice(d){
+        document.getElementById('device-name').value = d.name ?? '';
+        document.getElementById('device-site').value = d.site ?? '';
+        document.getElementById('device-ip').value = d.ip ?? '';
+        document.getElementById('device-role').value = d.role ?? '';
+        document.getElementById('device-mac').value = d.mac ?? '';
+        document.getElementById('device-vendor').value = d.vendor ?? '';
+      }
+
+      async function loadDevices(){
+        const devices = await fetchJSON('/api/devices');
+        const tbody = document.getElementById('devices-tbody');
+        tbody.innerHTML = '';
+
+        devices.forEach(d => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${d.site ?? ''}</td>
+            <td>${d.name ?? ''}</td>
+            <td>${d.role ?? ''}</td>
+            <td class="mono">${d.ip ?? ''}</td>
+            <td class="mono">${d.mac ?? ''}</td>
+            <td>${d.vendor ?? ''}</td>
+            <td>
+              <div style="display:flex; gap:8px; align-items:center;">
+                <button class="btn" data-action="edit" data-device-id="${d.id}" style="padding:6px 10px;border-radius:10px;">Edit</button>
+                <button class="btn secondary" data-action="delete" data-device-id="${d.id}" style="padding:6px 10px;border-radius:10px;">Delete</button>
+              </div>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        document.getElementById('pill-device-count').textContent = devices.length;
+        document.getElementById('pill-devices').textContent = devices.length;
+
+        tbody.querySelectorAll('button[data-device-id]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const action = btn.getAttribute('data-action');
+            const id = btn.getAttribute('data-device-id');
+
+            if (action === 'delete'){
+              if (!confirm('Delete device id=' + id + '?')) return;
+              document.getElementById('device-action-status').textContent = 'Deleting...';
+              await fetch(BACKEND + '/api/devices/' + id, { method: 'DELETE' });
+              await loadDevices();
+              if (String(currentEditId) === String(id)){
+                currentEditId = null;
+                document.getElementById('btn-add-device').textContent = 'Add';
+                clearDeviceForm();
+              }
+              document.getElementById('device-action-status').textContent = 'Deleted.';
+              return;
+            }
+
+            if (action === 'edit'){
+              const d = devices.find(x => String(x.id) === String(id));
+              if (!d) return;
+              currentEditId = d.id;
+              setDeviceFormToDevice(d);
+              document.getElementById('btn-add-device').textContent = 'Update';
+              document.getElementById('device-action-status').textContent = 'Editing id=' + id;
+              // scroll to top form area (best-effort)
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+              return;
+            }
+          });
+        });
+      }
+
+      function readDeviceForm(){
+        const name = document.getElementById('device-name').value.trim();
+        const siteSelect = document.getElementById('site-select');
+        const site = siteSelect ? (siteSelect.value || null) : null;
+        const ip = document.getElementById('device-ip').value.trim() || null;
+        const role = document.getElementById('device-role').value.trim() || null;
+        const mac = document.getElementById('device-mac').value.trim() || null;
+        const vendor = document.getElementById('device-vendor').value.trim() || null;
+        return { name, site, role, ip, mac, vendor };
+      }
+
+
+
+      async function loadEvents(targetElId, limit=10){
+        const events = await fetchJSON('/api/events?limit='+limit);
+        const el = document.getElementById(targetElId);
+        el.innerHTML = '';
+        events.forEach(ev => {
+          const cls = setTagByLevel(ev.level);
+          const div = document.createElement('div');
+          div.className = 'event';
+          div.innerHTML = `
+            <div class="top">
+              <div class="tag ${cls}">${ev.level}</div>
+              <div class="mono" style="color:var(--muted); font-size:12px;">${new Date(ev.ts).toLocaleString('id-ID')}</div>
+            </div>
+            <div class="issue">${ev.issue}</div>
+            <div style="margin-top:4px; color: var(--muted); font-size: 13px;">
+              <b>${ev.site ?? ''}</b> ${ev.device_name ? ' / ' + ev.device_name : ''}
+            </div>
+            ${ev.details ? `<div class="details">${ev.details}</div>` : ''}
+          `;
+          el.appendChild(div);
+        });
+        document.getElementById('pill-events').textContent = events.length;
+      }
+
+      // Navigation
+      const navButtons = document.querySelectorAll('.nav button');
+      function showPage(page){
+        document.getElementById('page-dashboard').classList.toggle('hidden', page !== 'dashboard');
+        document.getElementById('page-devices').classList.toggle('hidden', page !== 'devices');
+        document.getElementById('page-interface').classList.toggle('hidden', page !== 'interface');
+        document.getElementById('page-troubleshoot').classList.toggle('hidden', page !== 'troubleshoot');
+
+        navButtons.forEach(b => b.classList.toggle('active', b.getAttribute('data-page') === page));
+      }
+
+      navButtons.forEach(b => b.addEventListener('click', () => {
+        showPage(b.getAttribute('data-page'));
+      }));
+
+      document.getElementById('btn-run').addEventListener('click', async () => {
+        const internetHost = document.getElementById('internet-host').value.trim();
+        const timeoutSec = parseInt(document.getElementById('timeout-sec').value, 10) || 2;
+        document.getElementById('events-troubleshoot').innerHTML = '<div style="color:var(--muted);">Running...</div>';
+        await fetch(BACKEND + '/api/troubleshoot/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ internet_host: internetHost, ping_timeout_sec: timeoutSec })
+        });
+        await loadEvents('events-troubleshoot', 15);
+        await loadEvents('events-list', 6);
+      });
+
+      document.getElementById('btn-refresh').addEventListener('click', async () => {
+        await loadEvents('events-troubleshoot', 15);
+        await loadEvents('events-list', 6);
+      });
+
+      document.getElementById('btn-add-device').addEventListener('click', async () => {
+        const statusEl = document.getElementById('device-action-status');
+        statusEl.textContent = '';
+        const payload = readDeviceForm();
+        if (!payload.name){
+          statusEl.textContent = 'Nama device wajib.';
+          return;
+        }
+
+
+
+        try {
+          if (currentEditId === null){
+            statusEl.textContent = 'Adding...';
+            const r = await fetch(BACKEND + '/api/devices', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            statusEl.textContent = 'Added.';
+            await loadDevices();
+            clearDeviceForm();
+          } else {
+            statusEl.textContent = 'Updating...';
+            const r = await fetch(BACKEND + '/api/devices/' + currentEditId, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            statusEl.textContent = 'Updated.';
+            await loadDevices();
+            currentEditId = null;
+            document.getElementById('btn-add-device').textContent = 'Add';
+            clearDeviceForm();
+          }
+        } catch (e){
+          console.error(e);
+          statusEl.textContent = 'Gagal: ' + (e?.message || e);
+        }
+      });
+
+
+      document.getElementById('btn-refresh-devices').addEventListener('click', async () => {
+        document.getElementById('device-action-status').textContent = '';
+        await loadDevices();
+      });
+
+
+      // Realtime websocket
+      const wsUrl = BACKEND.replace(/^http/, 'ws') + '/ws';
+      let ws;
+
+      function connectWs(){
+        ws = new WebSocket(wsUrl);
+        ws.onopen = () => console.log('ws connected');
+        ws.onmessage = (evt) => {
+          const msg = JSON.parse(evt.data);
+          if (msg.type === 'metrics'){
+            const ts = new Date(msg.ts).toLocaleTimeString('id-ID');
+
+            if (msg.metric_source === 'wifi'){
+              wifiState.lastRx = msg.rx_rate;
+              wifiState.lastTx = msg.tx_rate;
+              document.getElementById('stat-iface-wifi').textContent = msg.iface;
+              document.getElementById('stat-rx-wifi').textContent = formatBytes(msg.rx_rate) + ' B/s';
+              document.getElementById('stat-tx-wifi').textContent = formatBytes(msg.tx_rate) + ' B/s';
+              pushPointWifi(ts, msg.rx_rate, msg.tx_rate);
+            } else {
+
+              state.iface = msg.iface;
+              state.lastRx = msg.rx_bytes;
+              state.lastTx = msg.tx_bytes;
+              document.getElementById('stat-iface').textContent = msg.iface;
+              document.getElementById('stat-rx').textContent = formatBytes(msg.rx_bytes);
+              document.getElementById('stat-tx').textContent = formatBytes(msg.tx_bytes);
+              pushPoint(ts, msg.rx_bytes, msg.tx_bytes);
+            }
+          }
+        };
+
+        ws.onclose = () => {
+          console.log('ws closed, reconnect...');
+          setTimeout(connectWs, 1500);
+        };
+        ws.onerror = () => ws.close();
+      }
+
+      (async function init(){
+        try {
+          await loadDevices();
+          await loadEvents('events-list', 6);
+          await loadEvents('events-troubleshoot', 15);
+        } catch (e){
+          console.error(e);
+        }
+        connectWs();
+      })();
+
+    </script>
+  </body>
+</html>
+
