@@ -10,8 +10,16 @@ set FRONTEND_DIR=%~dp0frontend
 
 REM Start backend (use app-dir so module discovery is reliable)
 REM Jalankan di foreground supaya error terlihat di terminal.
-py -m pip install -r %BACKEND_DIR%requirements.txt
+REM Install deps only once (avoid reinstall every run)
+py -m pip show fastapi >nul 2>&1
+if errorlevel 1 (
+  py -m pip install -r %BACKEND_DIR%requirements.txt
+) else (
+  echo Dependencies already installed. Skipping pip install.
+)
+
 py -m uvicorn app.main:app --app-dir %BACKEND_DIR% --host 127.0.0.1 --port 8000
+
 
 REM Wait until backend is ready (max ~15s)
 set /a i=0

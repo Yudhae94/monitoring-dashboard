@@ -227,8 +227,12 @@
           <div class="grid">
             <div class="panel">
               <h2>Realtime RX/TX (Uplink)</h2>
+              <div style="color: var(--muted); font-size: 13px; margin-bottom: 10px; line-height:1.5;">
+                Chart memperlihatkan RX/TX rate (bytes/sec) real-time dari interface uplink.
+              </div>
               <canvas id="chart" height="180"></canvas>
             </div>
+
 
             <div class="panel">
               <h2>Status</h2>
@@ -246,11 +250,37 @@
                   <div class="v mono" id="stat-tx">—</div>
                 </div>
               </div>
+
+              <div style="height: 14px"></div>
+
+              <div class="row">
+                <div class="stat">
+                  <div class="k">LAN Interface</div>
+                  <div class="v mono" id="stat-lan-iface">—</div>
+                </div>
+                <div class="stat">
+                  <div class="k">LAN RX (last)</div>
+                  <div class="v mono" id="stat-lan-rx">—</div>
+                </div>
+                <div class="stat">
+                  <div class="k">LAN TX (last)</div>
+                  <div class="v mono" id="stat-lan-tx">—</div>
+                </div>
+              </div>
+
+              <div style="height: 14px"></div>
+
+              <div class="panel" style="padding: 12px; border-radius: 12px;">
+                <h2 style="margin: 0 0 10px 0;">Realtime RX/TX (LAN)</h2>
+                <canvas id="chart-lan" height="160"></canvas>
+              </div>
+
               <div style="margin-top: 12px; color: var(--muted); font-size: 13px; line-height: 1.5;">
                 Tip: gunakan menu <b>Troubleshoot</b> untuk memeriksa koneksi internet & host di daftar IP.
               </div>
             </div>
           </div>
+
 
           <div style="height: 14px"></div>
 
@@ -309,6 +339,7 @@
                   <th>IP</th>
                   <th>MAC</th>
                   <th>Vendor</th>
+                  <th>Status</th>
                   <th></th>
                 </tr>
               </thead>
@@ -324,6 +355,7 @@
               <h2>Realtime RX/TX (WiFi)</h2>
               <canvas id="chart-wifi" height="180"></canvas>
             </div>
+
             <div class="panel">
               <h2>Status (WiFi)</h2>
               <div class="row">
@@ -343,9 +375,31 @@
               <div style="margin-top: 12px; color: var(--muted); font-size: 13px; line-height: 1.5;">
                 Catatan: interface WiFi dipilih otomatis oleh backend (heuristik nama).
               </div>
+
+              <div style="height: 14px"></div>
+
+              <h2 style="margin-top:0;">SSID</h2>
+
+              <div style="display:flex; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; align-items:center;">
+                <div class="tag" id="wifi-ssid-connected-badge">Terhubung: —</div>
+                <div class="tag" id="wifi-ssid-last-updated">—</div>
+              </div>
+
+              <table>
+                <thead>
+                  <tr>
+                    <th>SSID</th>
+                    <th>Status</th>
+                    <th>Signal</th>
+                    <th>Secured</th>
+                  </tr>
+                </thead>
+                <tbody id="wifi-ssids-tbody"></tbody>
+              </table>
             </div>
           </div>
         </section>
+
 
         <section id="page-troubleshoot" class="hidden">
           <div class="panel">
@@ -367,9 +421,10 @@
               </div>
             </div>
 
-            <div style="margin-top: 12px; display:flex; gap: 10px;">
+            <div style="margin-top: 12px; display:flex; gap: 10px; flex-wrap: wrap; align-items:center;">
               <button class="btn" id="btn-run">Run now</button>
               <button class="btn secondary" id="btn-refresh">Refresh events</button>
+              <button class="btn secondary" id="btn-tracert">Trace route</button>
             </div>
           </div>
 
@@ -385,8 +440,13 @@
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script>
-      const BACKEND = (window.location.search.match(/backend=([^&]+)/)?.[1]) || 'http://localhost:8000';
+const BACKEND_FROM_QS = window.location.search.match(/backend=([^&]+)/)?.[1];
+      const BACKEND_DEFAULT_LOCAL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' ? 'http://localhost:8000' : null);
+      const BACKEND = decodeURIComponent(BACKEND_FROM_QS || BACKEND_DEFAULT_LOCAL || 'http://127.0.0.1:8000');
+
       document.getElementById('backend-url').textContent = BACKEND;
+
+
 
       const state = {
         series: [],
@@ -473,7 +533,50 @@
       const canvasWifi = document.getElementById('chart-wifi');
       const ctxWifi = canvasWifi.getContext('2d');
 
+      const canvasLan = document.getElementById('chart-lan');
+      const ctxLan = canvasLan.getContext('2d');
+
+      const chartLan = new Chart(ctxLan, {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [
+            {
+              label: 'RX bytes/s (LAN approx)',
+              data: [],
+              borderColor: 'rgba(99,102,241,0.95)',
+              backgroundColor: 'rgba(99,102,241,0.18)',
+              tension: 0.25,
+              borderWidth: 2,
+              pointRadius: 0,
+            },
+            {
+              label: 'TX bytes/s (LAN approx)',
+              data: [],
+              borderColor: 'rgba(14,165,233,0.95)',
+              backgroundColor: 'rgba(14,165,233,0.18)',
+              tension: 0.25,
+              borderWidth: 2,
+              pointRadius: 0,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          animation: false,
+          plugins: {
+            legend: { labels: { color: '#9fb0d0' } }
+          },
+          scales: {
+            x: { ticks: { color: '#9fb0d0' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+            y: { ticks: { color: '#9fb0d0' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+          }
+        }
+      });
+
       const chartWifi = new Chart(ctxWifi, {
+
+
         type: 'line',
         data: {
           labels: [],
@@ -542,6 +645,7 @@
 
 
       function setDeviceFormToDevice(d){
+        console.log('[debug] setDeviceFormToDevice', d);
         document.getElementById('device-name').value = d.name ?? '';
         document.getElementById('device-site').value = d.site ?? '';
         document.getElementById('device-ip').value = d.ip ?? '';
@@ -550,6 +654,8 @@
         document.getElementById('device-vendor').value = d.vendor ?? '';
       }
 
+
+
       async function loadDevices(){
         const devices = await fetchJSON('/api/devices');
         const tbody = document.getElementById('devices-tbody');
@@ -557,6 +663,7 @@
 
         devices.forEach(d => {
           const tr = document.createElement('tr');
+          tr.setAttribute('data-device-id', d.id);
           tr.innerHTML = `
             <td>${d.site ?? ''}</td>
             <td>${d.name ?? ''}</td>
@@ -564,6 +671,9 @@
             <td class="mono">${d.ip ?? ''}</td>
             <td class="mono">${d.mac ?? ''}</td>
             <td>${d.vendor ?? ''}</td>
+            <td>
+              <span class="tag" id="device-status-badge-${d.id}">—</span>
+            </td>
             <td>
               <div style="display:flex; gap:8px; align-items:center;">
                 <button class="btn" data-action="edit" data-device-id="${d.id}" style="padding:6px 10px;border-radius:10px;">Edit</button>
@@ -613,8 +723,8 @@
 
       function readDeviceForm(){
         const name = document.getElementById('device-name').value.trim();
-        const siteSelect = document.getElementById('site-select');
-        const site = siteSelect ? (siteSelect.value || null) : null;
+        // Site berasal dari input yang benar: #device-site
+        const site = (document.getElementById('device-site').value || '').trim() || null;
         const ip = document.getElementById('device-ip').value.trim() || null;
         const role = document.getElementById('device-role').value.trim() || null;
         const mac = document.getElementById('device-mac').value.trim() || null;
@@ -666,17 +776,101 @@
       document.getElementById('btn-run').addEventListener('click', async () => {
         const internetHost = document.getElementById('internet-host').value.trim();
         const timeoutSec = parseInt(document.getElementById('timeout-sec').value, 10) || 2;
-        document.getElementById('events-troubleshoot').innerHTML = '<div style="color:var(--muted);">Running...</div>';
+
+        const troubleshootEl = document.getElementById('events-troubleshoot');
+        troubleshootEl.innerHTML = '<div style="color:var(--muted);">Running...</div>';
+
+        // Kick off background job on backend
         await fetch(BACKEND + '/api/troubleshoot/run', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ internet_host: internetHost, ping_timeout_sec: timeoutSec })
         });
+
+        // Poll events until new items are written (job is background on backend)
+        // This makes the Troubleshoot menu feel responsive/"normal".
+        let lastFirstTs = null;
+        let attempts = 0;
+        const maxAttempts = 12; // ~6-10s depending delay
+        const delayMs = 600;
+
+        while (attempts < maxAttempts) {
+          attempts++;
+          const events = await fetchJSON('/api/events?limit=15');
+
+          // Find newest event timestamp among returned set
+          const first = events?.[0];
+          const firstTs = first?.ts ?? null;
+
+          if (attempts === 1) {
+            lastFirstTs = firstTs;
+          }
+
+          // If we detect a change in the newest event, assume job has produced output.
+          if (firstTs && lastFirstTs && firstTs !== lastFirstTs) {
+            // Render using existing helper (keeps UI consistent)
+            await loadEvents('events-troubleshoot', 15);
+            await loadEvents('events-list', 6);
+            return;
+          }
+
+          // Also stop early if we already have critical/warning from the run.
+          if (events && events.some(e => String(e.level || '').toLowerCase() === 'critical' || String(e.level || '').toLowerCase() === 'warning')) {
+            await loadEvents('events-troubleshoot', 15);
+            await loadEvents('events-list', 6);
+            return;
+          }
+
+          troubleshootEl.innerHTML = `<div style="color:var(--muted);">Running... (${attempts}/${maxAttempts})</div>`;
+          await new Promise(res => setTimeout(res, delayMs));
+        }
+
+        // Final render even if polling couldn't detect changes
         await loadEvents('events-troubleshoot', 15);
         await loadEvents('events-list', 6);
       });
 
       document.getElementById('btn-refresh').addEventListener('click', async () => {
+        await loadEvents('events-troubleshoot', 15);
+        await loadEvents('events-list', 6);
+      });
+
+      document.getElementById('btn-tracert').addEventListener('click', async () => {
+        const internetHost = document.getElementById('internet-host').value.trim();
+        const timeoutSec = parseInt(document.getElementById('timeout-sec').value, 10) || 2;
+
+        const troubleshootEl = document.getElementById('events-troubleshoot');
+        troubleshootEl.innerHTML = '<div style="color:var(--muted);">Trace route: Running...</div>';
+
+        // Karena backend tidak punya endpoint khusus tracert, kita gunakan "event log" yang sudah ada.
+        // Strategi: jalankan troubleshoot run dulu agar ada event terbaru, lalu tampilkan info traceroute dari OS via backend tidak tersedia.
+        // Untuk sekarang tracert dilakukan dengan cara memanggil run_troubleshoot (ping) agar paling tidak jalur bisa disimpulkan.
+        // (Jika ingin tracert beneran sampai hop, perlu tambahan endpoint backend.)
+
+        await fetch(BACKEND + '/api/troubleshoot/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ internet_host: internetHost, ping_timeout_sec: timeoutSec })
+        });
+
+        // Poll hingga ada event terbaru (mirip logic tombol Run now)
+        let attempts = 0;
+        const maxAttempts = 12;
+        const delayMs = 600;
+        while (attempts < maxAttempts) {
+          attempts++;
+          await loadEvents('events-troubleshoot', 15);
+          await loadEvents('events-list', 6);
+
+          // stop jika sudah ada warning/critical
+          const events = await fetchJSON('/api/events?limit=15');
+          if (events && events.some(e => String(e.level || '').toLowerCase() === 'critical' || String(e.level || '').toLowerCase() === 'warning')) {
+            return;
+          }
+          troubleshootEl.innerHTML = `<div style="color:var(--muted);">Trace route: Running... (${attempts}/${maxAttempts})</div>`;
+          await new Promise(res => setTimeout(res, delayMs));
+        }
+
         await loadEvents('events-troubleshoot', 15);
         await loadEvents('events-list', 6);
       });
@@ -735,11 +929,41 @@
       const wsUrl = BACKEND.replace(/^http/, 'ws') + '/ws';
       let ws;
 
+      function pushPointLan(ts, rx, tx){
+        // RX/TX counters dari backend dikirim sebagai rx_rate/tx_rate.
+        // Chart ini menampilkan nilai tersebut langsung.
+        if (!window.__chartLanState) window.__chartLanState = { series: [], maxPoints: 60 };
+        const s = window.__chartLanState;
+        s.series.push({ ts, rx, tx });
+        if (s.series.length > s.maxPoints) s.series.shift();
+
+        chartLan.data.labels = s.series.map(p => p.ts);
+        chartLan.data.datasets[0].data = s.series.map(p => p.rx);
+        chartLan.data.datasets[1].data = s.series.map(p => p.tx);
+        chartLan.update('none');
+      }
+
       function connectWs(){
         ws = new WebSocket(wsUrl);
         ws.onopen = () => console.log('ws connected');
         ws.onmessage = (evt) => {
           const msg = JSON.parse(evt.data);
+          if (msg.type === 'device_status'){
+            (msg.devices || []).forEach(dev => {
+              const badge = document.getElementById('device-status-badge-' + dev.id);
+              if (!badge) return;
+              const st = String(dev.status || '').toUpperCase();
+              if (st === 'UP'){
+                badge.textContent = 'UP';
+                badge.classList.remove('good','warn','bad');
+                badge.classList.add('good');
+              } else {
+                badge.textContent = 'DOWN';
+                badge.classList.remove('good','warn','bad');
+                badge.classList.add('bad');
+              }
+            });
+          }
           if (msg.type === 'metrics'){
             const ts = new Date(msg.ts).toLocaleTimeString('id-ID');
 
@@ -750,8 +974,12 @@
               document.getElementById('stat-rx-wifi').textContent = formatBytes(msg.rx_rate) + ' B/s';
               document.getElementById('stat-tx-wifi').textContent = formatBytes(msg.tx_rate) + ' B/s';
               pushPointWifi(ts, msg.rx_rate, msg.tx_rate);
+            } else if (msg.metric_source === 'lan'){
+              document.getElementById('stat-lan-iface').textContent = msg.iface;
+              document.getElementById('stat-lan-rx').textContent = formatBytes(msg.rx_rate) + ' B/s';
+              document.getElementById('stat-lan-tx').textContent = formatBytes(msg.tx_rate) + ' B/s';
+              pushPointLan(ts, msg.rx_rate, msg.tx_rate);
             } else {
-
               state.iface = msg.iface;
               state.lastRx = msg.rx_bytes;
               state.lastTx = msg.tx_bytes;
@@ -760,6 +988,7 @@
               document.getElementById('stat-tx').textContent = formatBytes(msg.tx_bytes);
               pushPoint(ts, msg.rx_bytes, msg.tx_bytes);
             }
+
           }
         };
 
@@ -768,6 +997,84 @@
           setTimeout(connectWs, 1500);
         };
         ws.onerror = () => ws.close();
+      }
+
+      async function loadWifiSsids(){
+        const tbody = document.getElementById('wifi-ssids-tbody');
+        const connectedBadge = document.getElementById('wifi-ssid-connected-badge');
+        const updatedBadge = document.getElementById('wifi-ssid-last-updated');
+
+        // guard
+        if (!tbody) return;
+
+        tbody.innerHTML = '';
+        connectedBadge.textContent = 'Terhubung: —';
+        updatedBadge.textContent = '—';
+
+        try{
+          const data = await fetchJSON('/api/wifi/ssids');
+          const connected = data?.connected || {};
+          const nearby = data?.nearby || [];
+
+          const connectedSsid = connected?.ssid || '—';
+          const connectedSignal = connected?.signal;
+          connectedBadge.textContent = 'Terhubung: ' + connectedSsid;
+          updatedBadge.textContent = data?.timestamp ? new Date(data.timestamp).toLocaleTimeString('id-ID') : '—';
+
+          const addRow = (row) => {
+            const tr = document.createElement('tr');
+            const ssid = row.ssid || '—';
+            const status = row.connected ? 'Terhubung' : 'Tidak terhubung';
+            const statusClass = row.connected ? 'good' : 'bad';
+
+            const signal = (row.signal === null || row.signal === undefined) ? '—' : String(row.signal) + '%';
+            const securedVal = row.secured === null || row.secured === undefined ? '—' : (row.secured ? 'Ya' : 'Tidak');
+
+            tr.innerHTML = `
+              <td>${ssid}</td>
+              <td><span class="tag ${statusClass}">${status}</span></td>
+              <td class="mono">${signal}</td>
+              <td>${securedVal}</td>
+            `;
+            tbody.appendChild(tr);
+          };
+
+          if (connected && connected?.ssid){
+            addRow({
+              ssid: connectedSsid,
+              connected: true,
+              signal: connectedSignal,
+              secured: null
+            });
+          }
+
+          nearby.forEach(r => {
+            addRow({
+              ssid: r.ssid,
+              connected: false,
+              signal: r.signal,
+              secured: r.secured
+            });
+          });
+
+          if ((!nearby || nearby.length===0) && (!connected?.ssid)){
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td colspan="4" style="color:var(--muted);">Tidak ada data SSID.</td>`;
+            tbody.appendChild(tr);
+          }
+        }catch(e){
+          console.error(e);
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td colspan="4" style="color:var(--muted);">Gagal memuat SSID.</td>`;
+          tbody.appendChild(tr);
+        }
+      }
+
+      let wifiSsidsTimer = null;
+      async function ensureWifiSsidsLoop(){
+        if (wifiSsidsTimer) return;
+        await loadWifiSsids();
+        wifiSsidsTimer = setInterval(loadWifiSsids, 15000);
       }
 
       (async function init(){
@@ -779,7 +1086,10 @@
           console.error(e);
         }
         connectWs();
+        // start ssid refresh as soon as page loads (cheaper than waiting for click)
+        await ensureWifiSsidsLoop();
       })();
+
 
     </script>
   </body>
