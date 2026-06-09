@@ -716,10 +716,10 @@ async def ws_endpoint(ws: WebSocket):
 # -------------------------
 # Frontend (served by backend)
 # -------------------------
+# Note: the StaticFiles catch-all is mounted at "/" at the very end of this
+# module (after on_startup) so it does not shadow API routes / the websocket
+# registered below.
 FRONTEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend"))
-
-if os.path.isdir(FRONTEND_DIR):
-    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
 
 
 @app.get("/api/health")
@@ -1072,3 +1072,9 @@ async def on_startup():
     print("="*60 + "\n")
     asyncio.create_task(metrics_collector())
     asyncio.create_task(device_status_monitor())
+
+
+# Mount the static frontend LAST so its "/" catch-all does not shadow the
+# API routes and websocket defined above.
+if os.path.isdir(FRONTEND_DIR):
+    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

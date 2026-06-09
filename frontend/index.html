@@ -285,6 +285,34 @@
           <div style="height: 14px"></div>
 
           <div class="panel">
+            <h2>
+              Perangkat UP (Realtime)
+              <span class="pill" id="pill-up-count" style="margin-left:8px;">—</span>
+            </h2>
+            <div style="color: var(--muted); font-size: 13px; margin-bottom: 10px; line-height:1.5;">
+              Daftar site/perangkat yang berstatus UP (ping berhasil), diperbarui realtime via WebSocket.
+              <span id="up-devices-updated" class="mono" style="margin-left:6px;"></span>
+            </div>
+            <div style="overflow:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Site</th>
+                    <th>Perangkat</th>
+                    <th class="mono">IP</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="up-devices-tbody">
+                  <tr><td colspan="4" style="color:var(--muted);">Menunggu data status…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div style="height: 14px"></div>
+
+          <div class="panel">
             <h2>Latest Events</h2>
             <div id="events-list"></div>
           </div>
@@ -943,12 +971,41 @@ const BACKEND_FROM_QS = window.location.search.match(/backend=([^&]+)/)?.[1];
         chartLan.update('none');
       }
 
+      function renderUpDevices(devices){
+        const list = devices || [];
+        const up = list.filter(d => String(d.status || '').toUpperCase() === 'UP');
+        const tbody = document.getElementById('up-devices-tbody');
+        const pill = document.getElementById('pill-up-count');
+        const updated = document.getElementById('up-devices-updated');
+        if (pill) pill.textContent = up.length + '/' + list.length + ' UP';
+        if (updated) updated.textContent = 'Update: ' + new Date().toLocaleTimeString('id-ID');
+        if (!tbody) return;
+        tbody.innerHTML = '';
+        if (up.length === 0){
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td colspan="4" style="color:var(--muted);">Belum ada perangkat UP.</td>`;
+          tbody.appendChild(tr);
+          return;
+        }
+        up.forEach(d => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${d.site ?? ''}</td>
+            <td>${d.name ?? ''}</td>
+            <td class="mono">${d.ip ?? ''}</td>
+            <td><span class="tag good">UP</span></td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+
       function connectWs(){
         ws = new WebSocket(wsUrl);
         ws.onopen = () => console.log('ws connected');
         ws.onmessage = (evt) => {
           const msg = JSON.parse(evt.data);
           if (msg.type === 'device_status'){
+            renderUpDevices(msg.devices || []);
             (msg.devices || []).forEach(dev => {
               const badge = document.getElementById('device-status-badge-' + dev.id);
               if (!badge) return;
@@ -1082,6 +1139,12 @@ const BACKEND_FROM_QS = window.location.search.match(/backend=([^&]+)/)?.[1];
           await loadDevices();
           await loadEvents('events-list', 6);
           await loadEvents('events-troubleshoot', 15);
+        } catch (e){
+          console.error(e);
+        }
+        try {
+          const status = await fetchJSON('/api/devices/status');
+          renderUpDevices(status);
         } catch (e){
           console.error(e);
         }
